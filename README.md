@@ -38,3 +38,20 @@ docker-compose up --build
 3. Watch the logs of `mixnode1`, `mixnode2`, `mixnode3`. They will print their generated public keys.
 4. Create a `topology.json` file locally using these keys (see `topology_schema.md` for format).
 5. Upload `topology.json` to the `mini-mix-topology` bucket in MinIO (via browser or CLI).
+
+### Interactive Clients
+
+The compose file starts two client containers (`client1` and `client2`) that stay running. To interact with them:
+
+**Terminal 1 (Client 1):**
+```bash
+docker exec -it $(docker-compose ps -q client1) ./client
+```
+*Inside shell:* `pubkey` (Copy this key)
+
+**Terminal 2 (Client 2):**
+```bash
+docker exec -it $(docker-compose ps -q client2) ./client
+```
+*Inside shell:* `addfriend bob <Client1Key>`
+*Inside shell:* `sendmessage bob Hello from Client 2!`

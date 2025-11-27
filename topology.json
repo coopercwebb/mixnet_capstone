@@ -3,7 +3,7 @@
         {
             "layer": 1,
             "address": "mixnode1:8080",
-            "public_key": "INSERT_MIXNODE1_KEY_HERE"
+            "public_key": "M1uD74Qny8YdWy/nHSkAEkNhxQNdxOeRn7nBRUhREXE="
         },
         {
             "layer": 2,
