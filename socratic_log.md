@@ -13,6 +13,20 @@
 **Response:** AI confirmed this was cleaner and removed the helper service, documenting the manual MinIO bucket creation step instead.
 **Outcome:** A simplified `docker-compose.yml` that is easier to read and debug, shifting one initialization step to the admin (me).
 
+## Sprint: Transport & Provider Architecture (Nov 26)
+
+**Context:** Implementing the message delivery path and provider storage.
+
+**Prompt C (Provider Security):** I questioned if the `topology.json` should list the Provider URL publicly, and proposed a design where an Auth Server assigns private providers to users via JWT.
+**Response:** AI facilitated this design pivot. Instead of all users sharing one public provider (DDoS risk), the system will eventually use Auth-Assigned Providers.
+**Outcome:**
+1.  Refactored `topology.json` to include `provider_url` as a transitional step for the prototype.
+2.  Added a distinct "Stretch Goal" section to `design.md` detailing the future Auth-Assigned architecture.
+
+**Prompt D (Debugging Polling):** Client failing to poll messages (`400 Bad Request`).
+**Inflection Point:** Realized that standard Base64 keys (containing `+`) were being interpreted as spaces by the Provider's Gin server when passed in query params.
+**Outcome:** Fixed via URL-Encoding `url.QueryEscape()` in the Client.
+
 **Attributions:**
-- **AI:** Crypto implementation (NaCl wrappers), Topology JSON schema, Docker Compose structure, Polling logic.
-- **Me:** Architecture constraints (1 node per layer), Docker Compose cleanup preference, "S3 Endpoint" configuration idea for local dev.
+- **AI:** Crypto implementation (NaCl wrappers), Topology JSON schema, Docker Compose structure, Polling logic, Gin Provider implementation.
+- **Me:** Architecture constraints (1 node per layer), Docker Compose cleanup preference, Auth-Assigned Provider architecture design.

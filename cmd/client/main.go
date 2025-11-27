@@ -11,6 +11,7 @@ import (
 	"mini-mix/pkg/crypto"
 	"mini-mix/pkg/topology"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -66,12 +67,17 @@ func main() {
 	}
 
 	// 3. S3 Setup
-	cfg, _ := config.LoadDefaultConfig(context.TODO(), config.WithRegion(region))
+	cfg, _ := config.LoadDefaultConfig(context.TODO(),
+		config.WithRegion(region),
+	)
+
 	s3Client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if endpoint != "" {
 			o.BaseEndpoint = aws.String(endpoint)
 			o.UsePathStyle = true
 		}
+		// Suppress "Response has no supported checksum" warning
+		o.DisableLogOutputChecksumValidationSkipped = true
 	})
 
 	// 4. Start Topology Poller (Background)
@@ -244,8 +250,10 @@ func pollMessages(state *ClientState) {
 		// Simpler: Client sends Base64RawURL or just RecipientKeyStr (Standard).
 		// Gin handles standard base64 in query params usually okay.
 
-		url := fmt.Sprintf("%s/messages?key=%s", providerBaseURL, state.PubKeyStr)
-		resp, err := http.Get(url)
+		// Fix: URL Encode the key to handle special chars like '+' being read as space
+		safeKey := url.QueryEscape(state.PubKeyStr)
+		endpoint := fmt.Sprintf("%s/messages?key=%s", providerBaseURL, safeKey)
+		resp, err := http.Get(endpoint)
 		if err != nil {
 			// Silent fail in background (or verbose log)
 			continue
@@ -307,8 +315,15 @@ func pollTopology(client *s3.Client, bucket string, state *ClientState) {
 			topo, err := topology.ParseTopology(body)
 			if err == nil {
 				state.TopologyMux.Lock()
+				// Simple check to see if this is the first load
+				wasEmpty := state.Topology == nil
 				state.Topology = topo
 				state.TopologyMux.Unlock()
+
+				if wasEmpty {
+					fmt.Println("\n>>> Network Topology Successfully Loaded! You can now use 'sendmessage'.")
+					fmt.Print(">>> ") // Restore prompt
+				}
 			}
 		}
 		time.Sleep(pollInterval)

@@ -25,3 +25,8 @@ go.work
 
 # Implementation Specific
 topology.json
+
+client
+mixnode
+provider
+auth
