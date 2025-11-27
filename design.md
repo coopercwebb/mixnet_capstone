@@ -127,3 +127,23 @@ The system consists of a static network of 3 layers of Mix Nodes, an S3-backed D
 - **AWS SDK v2:** DynamoDB/S3
 - **NaCl Box:** Onion Encryption
 - **JWT:** Subscription Tokens
+
+---
+
+## 7. Stretch Goal: Auth-Assigned Providers
+
+To improve scalability and security, the Auth Service can act as a Provider load balancer. Instead of a global provider in `topology.json`, users are assigned specific providers upon subscription.
+
+### Workflow
+1. **Storage Backend:** A private S3 bucket/DB contains a list of active Provider nodes (URLs + Public Keys). Only the Auth Service can read this.
+2. **Subscription:** When a client calls `POST /subscribe`:
+   - **Auth Service** checks load/health of providers.
+   - **Auth Service** selects a Provider (e.g., `provider-5.mixnet.io`).
+   - **Response:** Returns `token` (JWT) AND `assigned_provider_url`.
+3. **Client Config:** The client stores this assigned URL locally (e.g., in `.env` or config file) and uses it for polling `GET /messages`.
+4. **Routing:** The client constructs onion packets where the final hop instructs the Exit Node to forward to `assigned_provider_url` (Exit nodes must allow outbound traffic to any assigned provider).
+
+### Benefits
+- **DDoS Protection:** The list of all storage nodes is not public. Attackers only know their own assigned node.
+- **Load Balancing:** New users can be directed to new servers dynamically.
+- **Isolation:** Storage failures only affect a subset of users.

@@ -1,0 +1,24 @@
+# Build Stage
+FROM golang:1.25.4-alpine AS builder
+
+WORKDIR /app
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN go build -o client cmd/client/main.go
+
+# Run Stage
+FROM alpine:latest
+
+WORKDIR /root/
+
+COPY --from=builder /app/client .
+
+# Install curl
+RUN apk --no-cache add curl
+
+# The client is interactive, but in Docker we might just want it to stay alive
+# so we can attach to it. "tail -f /dev/null" keeps it running.
+CMD ["tail", "-f", "/dev/null"]

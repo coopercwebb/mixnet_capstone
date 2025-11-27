@@ -1,0 +1,100 @@
+version: '3.8'
+
+services:
+  # 1. The S3 Service (MinIO)
+  minio:
+    image: minio/minio
+    container_name: local-s3
+    ports:
+      - "9000:9000" # API port
+      - "9001:9001" # Web Console port
+    environment:
+      MINIO_ROOT_USER: "minioadmin"
+      MINIO_ROOT_PASSWORD: "minioadmin"
+    # This command starts the server and the console
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio_data:/data # Persist data locally
+
+  # The Provider (Mailbox)
+  provider:
+    build:
+      context: .
+      dockerfile: Dockerfile.provider
+    ports:
+      - "8081:8081" # Expose provider to host for polling/debugging if needed
+
+  # 2. Mix Nodes
+  mixnode1:
+    build:
+      context: .
+      dockerfile: Dockerfile.mixnode
+    environment:
+      - AWS_REGION=us-east-1
+      - S3_BUCKET_NAME=mini-mix-topology
+      - S3_ENDPOINT=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      - minio
+
+  mixnode2:
+    build:
+      context: .
+      dockerfile: Dockerfile.mixnode
+    environment:
+      - AWS_REGION=us-east-1
+      - S3_BUCKET_NAME=mini-mix-topology
+      - S3_ENDPOINT=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      - minio
+
+  mixnode3:
+    build:
+      context: .
+      dockerfile: Dockerfile.mixnode
+    environment:
+      - AWS_REGION=us-east-1
+      - S3_BUCKET_NAME=mini-mix-topology
+      - S3_ENDPOINT=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      - minio
+
+  # 3. Sample Clients
+  client1:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+    # Keep container running so we can attach
+    tty: true
+    stdin_open: true
+    environment:
+      - AWS_REGION=us-east-1
+      - S3_BUCKET_NAME=mini-mix-topology
+      - S3_ENDPOINT=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      - minio
+
+  client2:
+    build:
+      context: .
+      dockerfile: Dockerfile.client
+    tty: true
+    stdin_open: true
+    environment:
+      - AWS_REGION=us-east-1
+      - S3_BUCKET_NAME=mini-mix-topology
+      - S3_ENDPOINT=http://minio:9000
+      - AWS_ACCESS_KEY_ID=minioadmin
+      - AWS_SECRET_ACCESS_KEY=minioadmin
+    depends_on:
+      - minio
+
+volumes:
+  minio_data:
