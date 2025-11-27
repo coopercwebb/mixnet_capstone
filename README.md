@@ -36,8 +36,9 @@ docker-compose up --build
 1. Run `docker-compose up`.
 2. **Create Bucket**: Go to the MinIO Console (http://localhost:9001), login, and create a bucket named `mini-mix-topology`.
 3. Watch the logs of `mixnode1`, `mixnode2`, `mixnode3`. They will print their generated public keys.
-4. Create a `topology.json` file locally using these keys (see `topology_schema.md` for format).
-5. Upload `topology.json` to the `mini-mix-topology` bucket in MinIO (via browser or CLI).
+4. Copy `example_topology.json` to `topology.json`.
+5. Update `topology.json` with your keys (see `topology_schema.md` for more details).
+6. Upload `topology.json` to the `mini-mix-topology` bucket in MinIO (via browser or CLI).
 
 ### Interactive Clients
 

@@ -1,9 +1,10 @@
 {
+    "provider_url": "http://provider:8081",
     "nodes": [
         {
             "layer": 1,
             "address": "mixnode1:8080",
-            "public_key": "M1uD74Qny8YdWy/nHSkAEkNhxQNdxOeRn7nBRUhREXE="
+            "public_key": "INSERT_MIXNODE1_KEY_HERE"
         },
         {
             "layer": 2,
