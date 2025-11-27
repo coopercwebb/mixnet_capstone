@@ -1,0 +1,40 @@
+# Mini-Mix
+
+A simplified, high-latency anonymous messaging system (Mixnet) in Go.
+
+## Project Structure
+- `cmd/` - Application entry points
+  - `mixnode` - The mix server
+  - `client` - User client
+  - `auth` - Auth service
+- `pkg/` - Shared libraries
+
+## Configuration
+
+The project uses `.env` files for configuration.
+
+1. Copy the example environment file:
+   ```bash
+   cp .env.example .env
+   ```
+2. Edit `.env` and set your values:
+   - `AWS_REGION`: Target AWS region (e.g., us-east-1)
+   - `S3_BUCKET_NAME`: Your S3 bucket for topology discovery
+   - `S3_ENDPOINT`: (Optional) URL for custom S3 controller (e.g., `http://localhost:9000` for MinIO)
+
+## Running Locally (Docker Compose)
+
+To simulate the full network (3 Mix Nodes + MinIO for S3) locally:
+
+```bash
+docker-compose up --build
+```
+
+**MinIO Console:** http://localhost:9001 (User: `minioadmin`, Pass: `minioadmin`)
+
+### Workflow
+1. Run `docker-compose up`.
+2. **Create Bucket**: Go to the MinIO Console (http://localhost:9001), login, and create a bucket named `mini-mix-topology`.
+3. Watch the logs of `mixnode1`, `mixnode2`, `mixnode3`. They will print their generated public keys.
+4. Create a `topology.json` file locally using these keys (see `topology_schema.md` for format).
+5. Upload `topology.json` to the `mini-mix-topology` bucket in MinIO (via browser or CLI).

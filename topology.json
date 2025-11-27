@@ -1,0 +1,19 @@
+{
+    "nodes": [
+        {
+            "layer": 1,
+            "address": "mixnode1:8080",
+            "public_key": "INSERT_MIXNODE1_KEY_HERE"
+        },
+        {
+            "layer": 2,
+            "address": "mixnode2:8080",
+            "public_key": "INSERT_MIXNODE2_KEY_HERE"
+        },
+        {
+            "layer": 3,
+            "address": "mixnode3:8080",
+            "public_key": "INSERT_MIXNODE3_KEY_HERE"
+        }
+    ]
+}
