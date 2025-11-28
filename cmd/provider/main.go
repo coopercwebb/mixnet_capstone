@@ -1,8 +1,8 @@
 package main
 
 import (
-	"encoding/base64"
 	"fmt"
+	"mini-mix/pkg/auth"
 	"net/http"
 	"sync"
 
@@ -62,17 +62,27 @@ func main() {
 	})
 
 	// Endpoint for Clients to poll messages
-	// GET /messages?key=<MyPublicKey>
+	// GET /messages
+	// Header: Authorization: Bearer <Token>
 	r.GET("/messages", func(c *gin.Context) {
-		key := c.Query("key")
-		if key == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "missing key query param"})
+		// 1. Auth Check (Gate Access to Storage)
+		tokenHeader := c.GetHeader("Authorization")
+		if len(tokenHeader) < 7 || tokenHeader[:7] != "Bearer " {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "missing or invalid authorization header"})
+			return
+		}
+		token := tokenHeader[7:]
+
+		claims, err := auth.ValidateToken(token)
+		if err != nil {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid access token"})
 			return
 		}
 
-		// Basic validation of key format (optional but good)
-		if _, err := base64.StdEncoding.DecodeString(key); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid base64 key"})
+		// 2. Fetch Logic - Securely use PubKey from Token
+		key := claims.PubKey
+		if key == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "token missing public key claim"})
 			return
 		}
 

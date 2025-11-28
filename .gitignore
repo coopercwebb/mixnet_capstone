@@ -5,6 +5,11 @@
 *.so
 *.dylib
 
+./auth
+./client
+./mixnode
+./provider
+
 # Test binary, built with `go test -c`
 *.test
 
@@ -25,8 +30,3 @@ go.work
 
 # Implementation Specific
 topology.json
-
-client
-mixnode
-provider
-auth

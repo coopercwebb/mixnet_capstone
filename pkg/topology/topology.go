@@ -19,8 +19,9 @@ type MixNode struct {
 
 // Topology represents the full network map.
 type Topology struct {
-	ProviderURL string    `json:"provider_url"` // URL of the Exit Provider (Mailbox)
-	MixNodes    []MixNode `json:"nodes"`
+	AuthServiceURL string    `json:"auth_service_url"` // URL of the Auth Service
+	ProviderURL    string    `json:"provider_url"`     // URL of the Exit Provider (Mailbox)
+	MixNodes       []MixNode `json:"nodes"`
 }
 
 // ParseTopology decodes the JSON from S3 into a Topology struct.

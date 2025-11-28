@@ -1,4 +1,9 @@
-version: '3.8'
+x-common-env: &common-env
+  AWS_REGION: us-east-1
+  S3_BUCKET_NAME: mini-mix-topology
+  S3_ENDPOINT: http://minio:9000
+  AWS_ACCESS_KEY_ID: minioadmin
+  AWS_SECRET_ACCESS_KEY: minioadmin
 
 services:
   # 1. The S3 Service (MinIO)
@@ -16,7 +21,30 @@ services:
     volumes:
       - minio_data:/data # Persist data locally
 
-  # The Provider (Mailbox)
+  # 2. DynamoDB Local (Auth Persistence)
+  dynamodb:
+    image: amazon/dynamodb-local
+    ports:
+      - "8000:8000"
+    # Use in-memory to avoid SQLite permission issues on mounted volumes
+    command: "-jar DynamoDBLocal.jar -inMemory -sharedDb"
+
+  # 3. Auth Service
+  auth:
+    build:
+      context: .
+      dockerfile: Dockerfile.auth
+    ports:
+      - "8082:8080" # Exposed for client registration
+    environment:
+      - AWS_REGION=us-east-1
+      - DYNAMODB_ENDPOINT=http://dynamodb:8000
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    depends_on:
+      - dynamodb
+
+  # 4. The Provider (Mailbox)
   provider:
     build:
       context: .
@@ -24,17 +52,13 @@ services:
     ports:
       - "8081:8081" # Expose provider to host for polling/debugging if needed
 
-  # 2. Mix Nodes
+  # 5. Mix Nodes
   mixnode1:
     build:
       context: .
       dockerfile: Dockerfile.mixnode
     environment:
-      - AWS_REGION=us-east-1
-      - S3_BUCKET_NAME=mini-mix-topology
-      - S3_ENDPOINT=http://minio:9000
-      - AWS_ACCESS_KEY_ID=minioadmin
-      - AWS_SECRET_ACCESS_KEY=minioadmin
+      <<: *common-env
     depends_on:
       - minio
 
@@ -43,11 +67,7 @@ services:
       context: .
       dockerfile: Dockerfile.mixnode
     environment:
-      - AWS_REGION=us-east-1
-      - S3_BUCKET_NAME=mini-mix-topology
-      - S3_ENDPOINT=http://minio:9000
-      - AWS_ACCESS_KEY_ID=minioadmin
-      - AWS_SECRET_ACCESS_KEY=minioadmin
+      <<: *common-env
     depends_on:
       - minio
 
@@ -56,15 +76,11 @@ services:
       context: .
       dockerfile: Dockerfile.mixnode
     environment:
-      - AWS_REGION=us-east-1
-      - S3_BUCKET_NAME=mini-mix-topology
-      - S3_ENDPOINT=http://minio:9000
-      - AWS_ACCESS_KEY_ID=minioadmin
-      - AWS_SECRET_ACCESS_KEY=minioadmin
+      <<: *common-env
     depends_on:
       - minio
 
-  # 3. Sample Clients
+  # 6. Sample Clients
   client1:
     build:
       context: .
@@ -73,11 +89,7 @@ services:
     tty: true
     stdin_open: true
     environment:
-      - AWS_REGION=us-east-1
-      - S3_BUCKET_NAME=mini-mix-topology
-      - S3_ENDPOINT=http://minio:9000
-      - AWS_ACCESS_KEY_ID=minioadmin
-      - AWS_SECRET_ACCESS_KEY=minioadmin
+      <<: *common-env
     depends_on:
       - minio
 
@@ -88,11 +100,7 @@ services:
     tty: true
     stdin_open: true
     environment:
-      - AWS_REGION=us-east-1
-      - S3_BUCKET_NAME=mini-mix-topology
-      - S3_ENDPOINT=http://minio:9000
-      - AWS_ACCESS_KEY_ID=minioadmin
-      - AWS_SECRET_ACCESS_KEY=minioadmin
+      <<: *common-env
     depends_on:
       - minio
 

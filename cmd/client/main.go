@@ -11,8 +11,8 @@ import (
 	"mini-mix/pkg/crypto"
 	"mini-mix/pkg/topology"
 	"net/http"
-	"net/url"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +26,7 @@ import (
 
 const (
 	s3TopologyKey = "topology.json"
-	pollInterval  = 5 * time.Second
+	pollInterval  = 60 * time.Second
 )
 
 // Clients need to store state
@@ -34,6 +34,7 @@ type ClientState struct {
 	PubKey      *crypto.Key
 	PrivKey     *crypto.Key
 	PubKeyStr   string
+	Token       string
 	Topology    *topology.Topology
 	TopologyMux sync.RWMutex
 	Friends     map[string]string // Alias -> PubKeyStr
@@ -86,7 +87,41 @@ func main() {
 	// 5. Start Interactive Shell
 	shell := ishell.New()
 	shell.Println("Mini-Mix Client Started.")
-	shell.Println("Waiting for network topology...")
+	shell.Println("Type \"tutorial\" for a quick start guide.")
+	shell.Println("Type \"help\" for a list of all commands.")
+
+	// Command: tutorial
+	shell.AddCmd(&ishell.Cmd{
+		Name: "tutorial",
+		Help: "Show end-to-end usage guide",
+		Func: func(c *ishell.Context) {
+			c.Println(`
+=== Mini-Mix End-to-End Tutorial ===
+
+1. Initial Setup (Wait for Topology)
+   - The client automatically downloads the network map from S3.
+   - Wait until you see "Network Topology was Altered" or similar logs.
+
+2. Account Creation & Login
+   - Run: 'subscribe'
+   - This simulates a payment to the network and performs a secure login.
+   - You will receive an access token valid for 15 minutes (auto-refreshed).
+
+3. Adding Contacts
+   - You need the Public Key of your recipient. Ask them to run 'pubkey'.
+   - Run: 'addfriend <alias> <their_public_key>'
+   - Example: 'addfriend alice <key_string>'
+
+4. Sending Messages
+   - Run: 'sendmessage <alias> <your secure message>'
+   - The message is onion-encrypted and routed through 3 mix nodes before delivery.
+
+5. Receiving Messages
+   - The client polls the provider automatically.
+   - New messages will appear in your console as they arrive.
+`)
+		},
+	})
 
 	// Command: pubkey
 	shell.AddCmd(&ishell.Cmd{
@@ -94,6 +129,53 @@ func main() {
 		Help: "Show my public key",
 		Func: func(c *ishell.Context) {
 			c.Printf("My Public Key: %s\n", state.PubKeyStr)
+		},
+	})
+
+	// Command: subscribe
+	shell.AddCmd(&ishell.Cmd{
+		Name: "subscribe",
+		Help: "Pay for (or renew) subscription and login",
+		Func: func(c *ishell.Context) {
+			// Get Auth URL from Topology
+			state.TopologyMux.RLock()
+			if state.Topology == nil {
+				state.TopologyMux.RUnlock()
+				c.Println("Error: Topology not yet loaded. Please wait.")
+				return
+			}
+			baseURL := state.Topology.AuthServiceURL
+			state.TopologyMux.RUnlock()
+
+			if baseURL == "" {
+				c.Println("Error: auth_service_url not found in topology.")
+				return
+			}
+
+			c.Println("Contacting Auth Service (Payment)...")
+
+			// 1. Payment Step
+			payBody, _ := json.Marshal(map[string]string{
+				"pub_key": state.PubKeyStr,
+			})
+			payResp, err := http.Post(baseURL+"/subscribe", "application/json", bytes.NewBuffer(payBody))
+			if err != nil {
+				c.Printf("Payment Service failed: %v\n", err)
+				return
+			}
+			payResp.Body.Close()
+			if payResp.StatusCode != http.StatusOK {
+				c.Printf("Payment failed: %s\n", payResp.Status)
+				return
+			}
+			c.Println("Payment Successful. Authenticating...")
+
+			// 2. Login Step
+			if err := authenticate(state); err != nil {
+				c.Printf("Authentication failed: %v\n", err)
+			} else {
+				c.Printf(">>> Logged In Successfully! Token sequence: %s...\n", state.Token[:15])
+			}
 		},
 	})
 
@@ -193,8 +275,10 @@ func main() {
 			entryURL := fmt.Sprintf("http://%s/packet", entryAddr)
 
 			// Payload struct expected by Mix Nodes
+			// Attach Token if we have one (required by Layer 1)
 			postData := map[string]string{
 				"payload": base64.StdEncoding.EncodeToString(onionPacket),
+				"token":   state.Token,
 			}
 
 			if err := sendJSON(entryURL, postData); err != nil {
@@ -206,7 +290,7 @@ func main() {
 	})
 
 	// 6. Start Provider Poller (Receive Messages)
-	// Polls http://provider:8081/messages?key=<MyKey>
+	// Polls http://<ProviderAddress>/messages?key=<MyKey>
 	go pollMessages(state)
 
 	shell.Run()
@@ -231,32 +315,50 @@ func sendJSON(url string, data interface{}) error {
 }
 
 func pollMessages(state *ClientState) {
-	// Assuming Provider is running on provider:8081 (Docker) or localhost:8081
-	// For simplicity, hardcoded provider URL or could be from config.
-	providerBaseURL := "http://provider:8081"
-	if os.Getenv("PROVIDER_URL") != "" {
-		providerBaseURL = os.Getenv("PROVIDER_URL")
-	}
-
 	for {
-		// Sleep first to avoid spamming on startup
 		time.Sleep(10 * time.Second)
 
-		// Construct URL: /messages?key=<MyKey>
-		// Note: key needs to be URL encoded properly if it contains special chars,
-		// but Base64 standard usually has + and / which are somewhat safe in query params if careful,
-		// strictly should use URLEncoding.
-		// My key is StdEncoding. Let's manually replace + with %2B just in case or use url.QueryEscape.
-		// Simpler: Client sends Base64RawURL or just RecipientKeyStr (Standard).
-		// Gin handles standard base64 in query params usually okay.
-
-		// Fix: URL Encode the key to handle special chars like '+' being read as space
-		safeKey := url.QueryEscape(state.PubKeyStr)
-		endpoint := fmt.Sprintf("%s/messages?key=%s", providerBaseURL, safeKey)
-		resp, err := http.Get(endpoint)
-		if err != nil {
-			// Silent fail in background (or verbose log)
+		// Get Provider URL from Topology (Refresh on every tick in case it changes)
+		state.TopologyMux.RLock()
+		if state.Topology == nil {
+			state.TopologyMux.RUnlock()
 			continue
+		}
+		providerBaseURL := state.Topology.ProviderURL
+		state.TopologyMux.RUnlock()
+
+		if providerBaseURL == "" {
+			continue
+		}
+		endpoint := fmt.Sprintf("%s/messages", providerBaseURL)
+
+		req, _ := http.NewRequest("GET", endpoint, nil)
+		if state.Token != "" {
+			req.Header.Set("Authorization", "Bearer "+state.Token)
+		}
+
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			continue // Network error
+		}
+
+		// Handle Token Expiry: Auto-Refresh
+		if resp.StatusCode == http.StatusUnauthorized {
+			resp.Body.Close()
+			// Attempt to re-authenticate silently
+			if err := authenticate(state); err == nil {
+				// Retry ONCE
+				reqRetry, _ := http.NewRequest("GET", endpoint, nil)
+				reqRetry.Header.Set("Authorization", "Bearer "+state.Token)
+				if respRetry, errRetry := http.DefaultClient.Do(reqRetry); errRetry == nil {
+					resp = respRetry
+				} else {
+					continue
+				}
+			} else {
+				// Auth failed, do nothing (wait for manual subscribe or next tick)
+				continue
+			}
 		}
 
 		if resp.StatusCode == http.StatusOK {
@@ -269,24 +371,6 @@ func pollMessages(state *ClientState) {
 					for i, encMsg := range response.Messages {
 						// Decrypt E2E
 						cipherBytes, _ := base64.StdEncoding.DecodeString(encMsg)
-						// UnwrapLayer logic or DecryptAnonymous?
-						// E2E encryption uses EncryptAnonymous.
-						// So we use UnwrapLayer or DecryptAnonymous.
-						// Since there is no NextHop in E2E layer, just DecryptAnonymous or Unwrap and ignore hop.
-						// UnwrapLayer expects length prefix etc.
-						// E2E payload was created with: e2ePayload, err := crypto.EncryptAnonymous([]byte(msgRaw), &recipientPubKey)
-						// This is raw crypto.EncryptAnonymous output.
-						// It does NOT have the 2-byte length header + NextHop string that CreateOnion adds.
-						// So we must use crypto.DecryptAnonymous directly.
-
-						// Since EncryptAnonymous prepends ephemeral key, DecryptAnonymous handles it.
-						// But wait, DecryptAnonymous needs the ephemeral public key.
-						// In standard NaCl Box, invalid assumption?
-						// `box.OpenAnonymous` expects the message to be [EphemeralPubKey + Ciphertext].
-						// `box.SealAnonymous` produces exactly that.
-						// So `crypto.DecryptAnonymous(cipherBytes, myPriv, myPub)` should work.
-						// Wait, why does my wrapper take `myPub`?
-						// `box.OpenAnonymous` needs it to verify.
 
 						decodedMsg, err := crypto.DecryptAnonymous(cipherBytes, state.PrivKey, state.PubKey)
 						if err != nil {
@@ -303,6 +387,83 @@ func pollMessages(state *ClientState) {
 	}
 }
 
+// authenticate performs the Challenge-Response flow to get a fresh token
+func authenticate(state *ClientState) error {
+	state.TopologyMux.RLock()
+	if state.Topology == nil {
+		state.TopologyMux.RUnlock()
+		return fmt.Errorf("topology not loaded")
+	}
+	baseURL := state.Topology.AuthServiceURL
+	state.TopologyMux.RUnlock()
+
+	if baseURL == "" {
+		return fmt.Errorf("auth_service_url not in topology")
+	}
+
+	// --- Step 1: Request Challenge ---
+	reqBody, _ := json.Marshal(map[string]string{
+		"pub_key": state.PubKeyStr,
+	})
+
+	initResp, err := http.Post(baseURL+"/auth/init", "application/json", bytes.NewBuffer(reqBody))
+	if err != nil {
+		return fmt.Errorf("auth service unreachable: %v", err)
+	}
+	defer initResp.Body.Close()
+
+	if initResp.StatusCode != http.StatusOK {
+		// Possibly expired
+		return fmt.Errorf("auth init failed: %s (Subscription likely expired)", initResp.Status)
+	}
+
+	var challenge struct {
+		Challenge string `json:"challenge"` // Encrypted Nonce
+	}
+	if err := json.NewDecoder(initResp.Body).Decode(&challenge); err != nil {
+		return fmt.Errorf("invalid challenge response: %v", err)
+	}
+
+	// --- Step 2: Decrypt Challenge ---
+	cipherBytes, err := base64.StdEncoding.DecodeString(challenge.Challenge)
+	if err != nil {
+		return fmt.Errorf("bad base64 challenge: %v", err)
+	}
+
+	nonceBytes, err := crypto.DecryptAnonymous(cipherBytes, state.PrivKey, state.PubKey)
+	if err != nil {
+		return fmt.Errorf("decryption failed: %v", err)
+	}
+	nonce := string(nonceBytes)
+
+	// --- Step 3: Verify & Get Token ---
+	verBody, _ := json.Marshal(map[string]string{
+		"pub_key": state.PubKeyStr,
+		"nonce":   nonce,
+	})
+
+	verResp, err := http.Post(baseURL+"/auth/verify", "application/json", bytes.NewBuffer(verBody))
+	if err != nil {
+		return fmt.Errorf("auth verify request failed: %v", err)
+	}
+	defer verResp.Body.Close()
+
+	if verResp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(verResp.Body)
+		return fmt.Errorf("auth verify rejected: %s -- %s", verResp.Status, string(body))
+	}
+
+	var result struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(verResp.Body).Decode(&result); err != nil {
+		return fmt.Errorf("invalid token response: %v", err)
+	}
+
+	state.Token = result.Token
+	return nil
+}
+
 func pollTopology(client *s3.Client, bucket string, state *ClientState) {
 	for {
 		resp, err := client.GetObject(context.TODO(), &s3.GetObjectInput{
@@ -315,13 +476,16 @@ func pollTopology(client *s3.Client, bucket string, state *ClientState) {
 			topo, err := topology.ParseTopology(body)
 			if err == nil {
 				state.TopologyMux.Lock()
-				// Simple check to see if this is the first load
-				wasEmpty := state.Topology == nil
-				state.Topology = topo
+				// Simple check to see if the topology was altered
+				wasAltered := !reflect.DeepEqual(state.Topology, topo)
+
+				if wasAltered {
+					state.Topology = topo
+				}
 				state.TopologyMux.Unlock()
 
-				if wasEmpty {
-					fmt.Println("\n>>> Network Topology Successfully Loaded! You can now use 'sendmessage'.")
+				if wasAltered {
+					fmt.Println("\n>>> SYSTEM: Network Topology was Altered.")
 					fmt.Print(">>> ") // Restore prompt
 				}
 			}
