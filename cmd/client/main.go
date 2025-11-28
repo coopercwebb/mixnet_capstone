@@ -87,7 +87,41 @@ func main() {
 	// 5. Start Interactive Shell
 	shell := ishell.New()
 	shell.Println("Mini-Mix Client Started.")
-	shell.Println("Waiting for network topology...")
+	shell.Println("Type \"tutorial\" for a quick start guide.")
+	shell.Println("Type \"help\" for a list of all commands.")
+
+	// Command: tutorial
+	shell.AddCmd(&ishell.Cmd{
+		Name: "tutorial",
+		Help: "Show end-to-end usage guide",
+		Func: func(c *ishell.Context) {
+			c.Println(`
+=== Mini-Mix End-to-End Tutorial ===
+
+1. Initial Setup (Wait for Topology)
+   - The client automatically downloads the network map from S3.
+   - Wait until you see "Network Topology was Altered" or similar logs.
+
+2. Account Creation & Login
+   - Run: 'subscribe'
+   - This simulates a payment to the network and performs a secure login.
+   - You will receive an access token valid for 15 minutes (auto-refreshed).
+
+3. Adding Contacts
+   - You need the Public Key of your recipient. Ask them to run 'pubkey'.
+   - Run: 'addfriend <alias> <their_public_key>'
+   - Example: 'addfriend alice <key_string>'
+
+4. Sending Messages
+   - Run: 'sendmessage <alias> <your secure message>'
+   - The message is onion-encrypted and routed through 3 mix nodes before delivery.
+
+5. Receiving Messages
+   - The client polls the provider automatically.
+   - New messages will appear in your console as they arrive.
+`)
+		},
+	})
 
 	// Command: pubkey
 	shell.AddCmd(&ishell.Cmd{
