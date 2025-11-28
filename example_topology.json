@@ -1,4 +1,5 @@
 {
+    "auth_service_url": "http://auth:8080",
     "provider_url": "http://provider:8081",
     "nodes": [
         {

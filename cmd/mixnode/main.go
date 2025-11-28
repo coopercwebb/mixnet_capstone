@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mini-mix/pkg/auth"
 	"mini-mix/pkg/crypto"
 	"mini-mix/pkg/topology"
 	"net/http"
@@ -33,14 +34,12 @@ func main() {
 
 	bucketName := os.Getenv("S3_BUCKET_NAME")
 	if bucketName == "" {
-		bucketName = "mini-mix-topology"
-		log.Println("S3_BUCKET_NAME not set, defaulting to:", bucketName)
+		log.Fatal("S3_BUCKET_NAME environment variable must be set")
 	}
 
 	region := os.Getenv("AWS_REGION")
 	if region == "" {
-		region = "us-east-1"
-		log.Println("AWS_REGION not set, defaulting to:", region)
+		log.Fatal("AWS_REGION environment variable must be set")
 	}
 
 	endpoint := os.Getenv("S3_ENDPOINT") // Optional: For MinIO / LocalStack
@@ -138,6 +137,7 @@ func fetchTopology(client *s3.Client, bucketName string) (*topology.Topology, er
 // Packet represents the JSON payload for mixing
 type Packet struct {
 	Payload string `json:"payload"` // Base64 Encrypted Data
+	Token   string `json:"token"`   // JWT Access Token (Required for Layer 1)
 }
 
 func sendJSON(url string, data interface{}) {
@@ -168,6 +168,19 @@ func startMixServer(layer int, privKey *crypto.Key, pubKey *crypto.Key, provider
 			return
 		}
 
+		// 0. Gating: Layer 1 check
+		if layer == 1 {
+			if pkt.Token == "" {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "missing auth token"})
+				return
+			}
+			// Validate JWT
+			if _, err := auth.ValidateToken(pkt.Token); err != nil {
+				c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token: " + err.Error()})
+				return
+			}
+		}
+
 		// 1. Decode Base64 Payload
 		encryptedBytes, err := base64.StdEncoding.DecodeString(pkt.Payload)
 		if err != nil {
@@ -195,11 +208,11 @@ func startMixServer(layer int, privKey *crypto.Key, pubKey *crypto.Key, provider
 					recipientKey = parts[1]
 				}
 
-				targetURL := fmt.Sprintf("%s/message", providerURL)
-				// Fallback if empty
 				if providerURL == "" {
-					targetURL = "http://provider:8081/message"
+					fmt.Println("ERROR: No provider URL configured in topology. Cannot forward packet.")
+					return
 				}
+				targetURL := fmt.Sprintf("%s/message", providerURL)
 
 				bodyMap := map[string]string{
 					"recipient_key": recipientKey,
