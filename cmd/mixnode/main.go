@@ -16,6 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"math/rand"
+	"sync"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -26,7 +29,40 @@ import (
 const (
 	s3TopologyKey = "topology.json"
 	pollInterval  = 10 * time.Second
+	mixInterval   = 3 * time.Second // Batch interval
 )
+
+// -- Mixing Pool Logic --
+
+type RoutablePacket struct {
+	Target  string
+	Payload []byte
+}
+
+type PacketPool struct {
+	packets []RoutablePacket
+	mu      sync.Mutex
+}
+
+func (p *PacketPool) Add(target string, payload []byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.packets = append(p.packets, RoutablePacket{Target: target, Payload: payload})
+	fmt.Printf("[MIX] Packet buffered. Pool size: %d\n", len(p.packets))
+}
+
+func (p *PacketPool) Flush() []RoutablePacket {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.packets) == 0 {
+		return nil
+	}
+	// Copy and clear
+	out := make([]RoutablePacket, len(p.packets))
+	copy(out, p.packets)
+	p.packets = nil
+	return out
+}
 
 func main() {
 	// Load .env file (ignore error if missing)
@@ -159,6 +195,33 @@ func startMixServer(layer int, privKey *crypto.Key, pubKey *crypto.Key, provider
 		fmt.Printf("Configured Provider URL: %s\n", providerURL)
 	}
 
+	// Initialize Packet Pool
+	pool := &PacketPool{
+		packets: make([]RoutablePacket, 0),
+	}
+
+	// Start Mixing Loop (Background)
+	go func() {
+		ticker := time.NewTicker(mixInterval)
+		for range ticker.C {
+			batch := pool.Flush()
+			if len(batch) > 0 {
+				fmt.Printf("[MIX] Flushing %d packets...\n", len(batch))
+
+				// Shuffle batch to break order correlation (Fisher-Yates)
+				rand.Seed(time.Now().UnixNano())
+				rand.Shuffle(len(batch), func(i, j int) { batch[i], batch[j] = batch[j], batch[i] })
+
+				// Process Batch (Forwarding)
+				for _, pkt := range batch {
+					// We launch goroutines to simulate network variance, or we could do it serially.
+					// Sending in parallel is better for throughput.
+					go forwardPacket(pkt.Target, pkt.Payload, providerURL)
+				}
+			}
+		}
+	}()
+
 	r := gin.Default()
 
 	r.POST("/packet", func(c *gin.Context) {
@@ -196,43 +259,43 @@ func startMixServer(layer int, privKey *crypto.Key, pubKey *crypto.Key, provider
 			return
 		}
 
-		fmt.Printf("Received packet -> Next Hop: %s\n", nextHop)
-
-		// 3. Forwarding Logic
-		go func(target string, payload []byte) {
-			// Case A: Delivery to Provider
-			if strings.HasPrefix(target, "PROVIDER") {
-				parts := strings.Split(target, ":")
-				recipientKey := "unknown"
-				if len(parts) > 1 {
-					recipientKey = parts[1]
-				}
-
-				if providerURL == "" {
-					fmt.Println("ERROR: No provider URL configured in topology. Cannot forward packet.")
-					return
-				}
-				targetURL := fmt.Sprintf("%s/message", providerURL)
-
-				bodyMap := map[string]string{
-					"recipient_key": recipientKey,
-					"payload":       base64.StdEncoding.EncodeToString(payload),
-				}
-				sendJSON(targetURL, bodyMap)
-				return
-			}
-
-			// Case B: Forward to Next Mix Node
-			nextURL := fmt.Sprintf("http://%s/packet", target)
-			bodyMap := map[string]string{
-				"payload": base64.StdEncoding.EncodeToString(payload),
-			}
-			sendJSON(nextURL, bodyMap)
-		}(nextHop, nextPayload)
+		// 3. Add to Pool (Mixing)
+		pool.Add(nextHop, nextPayload)
 
 		c.Status(http.StatusOK)
 	})
 
 	fmt.Println("Listening on :8080")
 	r.Run(":8080")
+}
+
+func forwardPacket(target string, payload []byte, providerURL string) {
+	// Case A: Delivery to Provider
+	if strings.HasPrefix(target, "PROVIDER") {
+		parts := strings.Split(target, ":")
+		recipientKey := "unknown"
+		if len(parts) > 1 {
+			recipientKey = parts[1]
+		}
+
+		if providerURL == "" {
+			fmt.Println("ERROR: No provider URL configured in topology. Cannot forward packet.")
+			return
+		}
+		targetURL := fmt.Sprintf("%s/message", providerURL)
+
+		bodyMap := map[string]string{
+			"recipient_key": recipientKey,
+			"payload":       base64.StdEncoding.EncodeToString(payload),
+		}
+		sendJSON(targetURL, bodyMap)
+		return
+	}
+
+	// Case B: Forward to Next Mix Node
+	nextURL := fmt.Sprintf("http://%s/packet", target)
+	bodyMap := map[string]string{
+		"payload": base64.StdEncoding.EncodeToString(payload),
+	}
+	sendJSON(nextURL, bodyMap)
 }
