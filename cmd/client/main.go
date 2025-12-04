@@ -53,15 +53,31 @@ func main() {
 	endpoint := os.Getenv("S3_ENDPOINT")
 
 	// 2. Crypto Setup
-	pub, priv, err := crypto.NewKeyPair()
+	// Check for existing keys in /data/identity or local 'client_identity'
+	keyPrefix := "client_identity"
+	if _, err := os.Stat("/data"); err == nil {
+		keyPrefix = "/data/client_identity"
+	}
+
+	pub, priv, err := crypto.EnsureKeyPair(keyPrefix)
 	if err != nil {
-		log.Fatalf("Failed to gen keys: %v", err)
+		log.Fatalf("Failed to load/gen keys: %v", err)
 	}
 	state := &ClientState{
 		PubKey:    pub,
 		PrivKey:   priv,
 		PubKeyStr: base64.StdEncoding.EncodeToString(pub[:]),
 		Friends:   make(map[string]string),
+	}
+
+	// Load friends from disk if available
+	friendsFile := keyPrefix + "_friends.json"
+	if friendsData, err := os.ReadFile(friendsFile); err == nil {
+		var friends map[string]string
+		if err := json.Unmarshal(friendsData, &friends); err == nil {
+			state.Friends = friends
+			log.Printf("Loaded %d friends from %s", len(friends), friendsFile)
+		}
 	}
 
 	// 3. S3 Setup
@@ -132,6 +148,27 @@ func main() {
 		},
 	})
 
+	// Command: resetkeys
+	shell.AddCmd(&ishell.Cmd{
+		Name: "resetkeys",
+		Help: "Force generate new keys (WARNING: wipes old identity)",
+		Func: func(c *ishell.Context) {
+			c.Println("Generating NEW keys...")
+			newPub, newPriv, err := crypto.GenerateAndSaveKeyPair(keyPrefix)
+			if err != nil {
+				c.Printf("Error generating keys: %v\n", err)
+				return
+			}
+			state.PubKey = newPub
+			state.PrivKey = newPriv
+			state.PubKeyStr = base64.StdEncoding.EncodeToString(newPub[:])
+			// Revoke current session
+			state.Token = ""
+			c.Printf("New Identity Created! Public Key: %s\n", state.PubKeyStr)
+			c.Println("NOTE: You must re-subscribe/register with the network.")
+		},
+	})
+
 	// Command: subscribe
 	shell.AddCmd(&ishell.Cmd{
 		Name: "subscribe",
@@ -193,8 +230,55 @@ func main() {
 
 			state.FriendsMux.Lock()
 			state.Friends[alias] = key
+			// Persist friends
+			data, _ := json.Marshal(state.Friends)
+			_ = os.WriteFile(keyPrefix+"_friends.json", data, 0600)
 			state.FriendsMux.Unlock()
 			c.Printf("Added friend '%s'\n", alias)
+		},
+	})
+
+	// Command: listfriends
+	shell.AddCmd(&ishell.Cmd{
+		Name: "listfriends",
+		Help: "List all friends",
+		Func: func(c *ishell.Context) {
+			state.FriendsMux.RLock()
+			defer state.FriendsMux.RUnlock()
+			if len(state.Friends) == 0 {
+				c.Println("No friends added yet.")
+				return
+			}
+			c.Println("Friends List:")
+			for alias, key := range state.Friends {
+				c.Printf(" - %s: %s...\n", alias, key[:15])
+			}
+		},
+	})
+
+	// Command: delfriend
+	shell.AddCmd(&ishell.Cmd{
+		Name: "delfriend",
+		Help: "Remove a friend: delfriend <alias>",
+		Func: func(c *ishell.Context) {
+			if len(c.Args) != 1 {
+				c.Println("Usage: delfriend <alias>")
+				return
+			}
+			alias := c.Args[0]
+
+			state.FriendsMux.Lock()
+			if _, ok := state.Friends[alias]; !ok {
+				state.FriendsMux.Unlock()
+				c.Printf("Friend '%s' not found.\n", alias)
+				return
+			}
+			delete(state.Friends, alias)
+			// Persist
+			data, _ := json.Marshal(state.Friends)
+			_ = os.WriteFile(keyPrefix+"_friends.json", data, 0600)
+			state.FriendsMux.Unlock()
+			c.Printf("Removed friend '%s'\n", alias)
 		},
 	})
 

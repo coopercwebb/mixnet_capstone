@@ -75,6 +75,8 @@ services:
       dockerfile: Dockerfile.mixnode
     environment:
       <<: *common-env
+    volumes:
+      - mixnode1_data:/data
     depends_on:
       - minio
 
@@ -84,6 +86,8 @@ services:
       dockerfile: Dockerfile.mixnode
     environment:
       <<: *common-env
+    volumes:
+      - mixnode2_data:/data
     depends_on:
       - minio
 
@@ -93,6 +97,8 @@ services:
       dockerfile: Dockerfile.mixnode
     environment:
       <<: *common-env
+    volumes:
+      - mixnode3_data:/data
     depends_on:
       - minio
 
@@ -106,6 +112,8 @@ services:
     stdin_open: true
     environment:
       <<: *common-env
+    volumes:
+      - client1_data:/data
     depends_on:
       - minio
 
@@ -117,9 +125,16 @@ services:
     stdin_open: true
     environment:
       <<: *common-env
+    volumes:
+      - client2_data:/data
     depends_on:
       - minio
 
 volumes:
   minio_data:
   dynamodb_data:
+  mixnode1_data:
+  mixnode2_data:
+  mixnode3_data:
+  client1_data:
+  client2_data:

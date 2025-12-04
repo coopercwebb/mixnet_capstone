@@ -79,10 +79,16 @@ func main() {
 		log.Println("Using Custom S3 Endpoint:", endpoint)
 	}
 
-	// 1. Generate Key Pair
-	pubKey, privKey, err := crypto.NewKeyPair()
+	// 1. Load or Generate Identity Keys
+	// We use /data volume (if mounted) or current dir
+	keyPrefix := "identity"
+	if _, err := os.Stat("/data"); err == nil {
+		keyPrefix = "/data/identity"
+	}
+
+	pubKey, privKey, err := crypto.EnsureKeyPair(keyPrefix)
 	if err != nil {
-		log.Fatalf("Failed to generate keys: %v", err)
+		log.Fatalf("Failed to ensure key pair: %v", err)
 	}
 
 	pubKeyStr := base64.StdEncoding.EncodeToString(pubKey[:])
