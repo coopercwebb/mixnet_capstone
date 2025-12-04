@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"os"
 
 	"golang.org/x/crypto/nacl/box"
 )
@@ -21,6 +23,60 @@ func NewKeyPair() (*Key, *Key, error) {
 		return nil, nil, err
 	}
 	return (*Key)(pub), (*Key)(priv), nil
+}
+
+// EnsureKeyPair guarantees a key pair exists at the given prefix.
+// It loads it if present, otherwise generates and saves a new one.
+func EnsureKeyPair(prefix string) (*Key, *Key, error) {
+	pub, priv, err := LoadKeyPair(prefix)
+	if err == nil {
+		return pub, priv, nil
+	}
+	return GenerateAndSaveKeyPair(prefix)
+}
+
+// GenerateAndSaveKeyPair creates a new pair and persists it (overwriting if exists).
+func GenerateAndSaveKeyPair(prefix string) (*Key, *Key, error) {
+	pub, priv, err := NewKeyPair()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := SaveKeyPair(pub, priv, prefix); err != nil {
+		return nil, nil, err
+	}
+	return pub, priv, nil
+}
+
+// LoadKeyPair reads keys from disk
+func LoadKeyPair(prefix string) (*Key, *Key, error) {
+	pubBytes, err := os.ReadFile(prefix + ".pub")
+	if err != nil {
+		return nil, nil, err
+	}
+	privBytes, err := os.ReadFile(prefix + ".priv")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if len(pubBytes) != KeySize || len(privBytes) != KeySize {
+		return nil, nil, fmt.Errorf("invalid key file size")
+	}
+
+	var pub, priv Key
+	copy(pub[:], pubBytes)
+	copy(priv[:], privBytes)
+	return &pub, &priv, nil
+}
+
+// SaveKeyPair writes keys to disk
+func SaveKeyPair(pub, priv *Key, prefix string) error {
+	if err := os.WriteFile(prefix+".pub", pub[:], 0644); err != nil {
+		return err
+	}
+	if err := os.WriteFile(prefix+".priv", priv[:], 0600); err != nil {
+		return err
+	}
+	return nil
 }
 
 // EncryptAnonymous encrypts a message for a specific recipient using an ephemeral key.
