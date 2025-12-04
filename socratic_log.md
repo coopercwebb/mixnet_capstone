@@ -48,6 +48,28 @@
 2.  Updated `docker-compose.yml` to use YAML anchors (`x-common-env`) for shared S3 config, removing specific service URLs.
 3.  Clients now dynamically discover the Auth Service via S3, allowing seamless migration.
 
+## Sprint: Persistence & Client Refinement (Dec 4)
+
+**Context:** Finalizing the system for submission by ensuring data survival and improving client usability.
+
+**Prompt H (Data Persistence):** I requested, "I want to persist this data to a volume... also the mixnodes and clients create public keys... when they launch they need to check for the presence."
+**Response:** The AI implemented a comprehensive persistence strategy using named Docker volumes mapped to `/data`.
+**Outcome:**
+1.  Refactored `docker-compose.yml` to switch DynamoDB from in-memory to disk-based storage.
+2.  Updated `pkg/crypto` to auto-load keys on startup or generate them if missing (`EnsureKeyPair`).
+3.  Mix Nodes now maintain stable identities across restarts.
+
+**Prompt I (Security Bug - Identity Reset):** I noticed a flaw: "I resetkeys and sent a message and it still went through? without subscribing?"
+**Inflection Point:** The AI realized that while the *identity* (keys) changed locally, the client was caching the *old* Auth Token, which the Entry Node still accepted as valid.
+**Outcome:** Updated the `resetkeys` command to explicitly clear the session token, forcing the user to re-authenticate with the new identity.
+
+**Prompt J (Friends List):** I requested persistence for the contact list.
+**Outcome:** Implemented JSON-based storage for contacts (`client_identity_friends.json`) and added `listfriends` / `delfriend` commands to the CLI.
+
 **Attributions:**
-- **AI:** Crypto implementation (NaCl wrappers), Topology JSON schema, Docker Compose structure, Polling logic, Gin Provider implementation, Challenge-Response Logic.
-- **Me:** Architecture constraints (1 node per layer), Docker Compose cleanup preference, Auth-Assigned Provider architecture design, Subscription vs. Auth logic separation, Single Source of Truth design.
+- **AI:** Crypto implementation (NaCl wrappers), Topology JSON schema, Docker Compose structure, Polling logic, Gin Provider implementation, Challenge-Response Logic, Persistence implementation.
+- **Me:** Architecture constraints (1 node per layer), Docker Compose cleanup preference, Auth-Assigned Provider architecture design, Subscription vs. Auth logic separation, Single Source of Truth design, Identifying Token Reuse vulnerability.
+
+**LLM Reference:**
+- **Model:** Google Gemini 3 Pro
+- **Tool:** Cline VSCode Integration
