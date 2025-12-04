@@ -23,7 +23,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/gin-gonic/gin"
-	"github.com/joho/godotenv"
 )
 
 const (
@@ -65,9 +64,6 @@ func (p *PacketPool) Flush() []RoutablePacket {
 }
 
 func main() {
-	// Load .env file (ignore error if missing)
-	_ = godotenv.Load()
-
 	bucketName := os.Getenv("S3_BUCKET_NAME")
 	if bucketName == "" {
 		log.Fatal("S3_BUCKET_NAME environment variable must be set")

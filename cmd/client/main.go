@@ -21,7 +21,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/joho/godotenv"
 )
 
 const (
@@ -43,8 +42,6 @@ type ClientState struct {
 
 func main() {
 	// 1. Config & Init
-	_ = godotenv.Load() // Ignore error if missing
-
 	bucketName := os.Getenv("S3_BUCKET_NAME")
 	if bucketName == "" {
 		bucketName = "mini-mix-topology"
@@ -68,9 +65,12 @@ func main() {
 	}
 
 	// 3. S3 Setup
-	cfg, _ := config.LoadDefaultConfig(context.TODO(),
+	cfg, err := config.LoadDefaultConfig(context.TODO(),
 		config.WithRegion(region),
 	)
+	if err != nil {
+		log.Fatalf("Failed to load SDK config: %v", err)
+	}
 
 	s3Client := s3.NewFromConfig(cfg, func(o *s3.Options) {
 		if endpoint != "" {

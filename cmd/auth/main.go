@@ -14,12 +14,9 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/joho/godotenv"
 )
 
 func main() {
-	_ = godotenv.Load()
-
 	// 1. Setup DB
 	region := os.Getenv("AWS_REGION")
 	if region == "" {
