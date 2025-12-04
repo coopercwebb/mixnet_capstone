@@ -147,3 +147,17 @@ To improve scalability and security, the Auth Service can act as a Provider load
 - **DDoS Protection:** The list of all storage nodes is not public. Attackers only know their own assigned node.
 - **Load Balancing:** New users can be directed to new servers dynamically.
 - **Isolation:** Storage failures only affect a subset of users.
+
+---
+
+## 8. Known Limitations
+
+### Absence of Sphinx Packet Format
+The current implementation uses a custom onion routing scheme based on NaCL box encryption. While it provides confidentiality and path anonymity, it lacks the advanced features of the Sphinx packet format found in robust mixnets (e.g., Nym, Katzenpost).
+
+**Specific Deficiencies:**
+1.  **Variable Packet Size:** Packets shrink as they traverse the network (as layers are stripped). This allows an adversary to correlate incoming and outgoing packets based on size. A robust implementation would use constant-length padded packets.
+2.  **Bitwise Linkability:** Without proper re-blinding/padding, packets may be distinguishable.
+3.  **No SURBs:** The system currently supports only forward routing. It does not implement Single Use Reply Blocks (SURBs) for anonymous replies.
+
+**Future Improvement:** Replace `pkg/crypto` with `github.com/nymtech/sphinx` or similar to ensure constant packet sizes and bitwise unlinkability.

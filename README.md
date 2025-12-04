@@ -10,26 +10,14 @@ A simplified, high-latency anonymous messaging system (Mixnet) in Go.
   - `provider` - Mailbox provider
 - `pkg/` - Shared libraries
 
-## Configuration
+## Requirements 
 
-The project uses `.env` files for configuration, though Docker Compose handles most defaults.
+[Docker Desktop](https://docs.docker.com/compose/install/)
 
-1. Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
-2. Edit `.env` and set your values (OPTIONAL for local docker dev):
-   - `AWS_REGION`: Target AWS region (e.g., us-east-1)
-   - `S3_BUCKET_NAME`: Your S3 bucket for topology discovery
-   - `S3_ENDPOINT`: (Optional) URL for custom S3 controller (e.g., `http://localhost:9000` for MinIO)
 
 ## Running Locally (Docker Compose)
 
-To simulate the full network (3 Mix Nodes + Auth + Provider + Database + MinIO) locally:
-
-```bash
-docker-compose up --build
-```
+**Note:** All commands (e.g., `docker compose`, etc.) must be executed from the project's **root working directory** (`capstone_webb47/`) where the `docker-compose.yml` file is located. Running commands from subdirectories will cause configuration and file not found errors.
 
 **Services:**
 - **MinIO Console:** http://localhost:9001 (User: `minioadmin`, Pass: `minioadmin`)
@@ -37,7 +25,10 @@ docker-compose up --build
 - **Provider:** http://localhost:8081
 
 ### Workflow
-1. Run `docker-compose up --build`.
+
+To simulate the full network (3 Mix Nodes + Auth + Provider + Database + MinIO) locally:
+
+1. Run `docker compose up -d`.
 2. **Create Bucket**: Go to the MinIO Console (http://localhost:9001), login, and create a bucket named `mini-mix-topology`.
 3. Watch the logs of `mixnode1`, `mixnode2`, `mixnode3`. They will print their generated public keys.
 4. Copy `example_topology.json` to `topology.json`.
