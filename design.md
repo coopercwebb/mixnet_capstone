@@ -12,6 +12,60 @@ This project implements a simplified, high-latency anonymous messaging system (M
 
 The system consists of a static network of 3 layers of Mix Nodes, an S3-backed Directory Authority, an Auth Service (Economic), and Client/Gateway nodes.
 
+### System Diagram
+
+```mermaid
+graph TD
+    %% Roles
+    classDef client fill:#d4e1f5,stroke:#333,stroke-width:2px;
+    classDef node fill:#fff,stroke:#333,stroke-width:2px;
+    classDef storage fill:#fff2cc,stroke:#d6b656,stroke-width:2px;
+    classDef auth fill:#e1d5e7,stroke:#9673a6,stroke-width:2px;
+
+    %% --- Actors ---
+    Bob(Client 1: Bob):::client
+    Alice(Client 2: Alice):::client
+
+    %% --- Infrastructure ---
+    subgraph "Core Mixnet"
+        Mix1[Mix Node L1]:::node
+        Mix2[Mix Node L2]:::node
+        Mix3[Mix Node L3]:::node
+        Provider[Provider / Mailbox]:::node
+        MixScale[... Scalable Layers ...]:::node
+        
+        Mix1 --"Decrypt"--> Mix2
+        Mix2 --"Decrypt"--> Mix3
+        Mix3 --"Decrypt & Deliver Payload"--> Provider
+        Mix3 ~~~ MixScale
+    end
+
+    subgraph "Service Infrastructure"
+        Auth[Auth Service]:::auth
+        DB[("DynamoDB")]:::storage
+        S3[("S3 Bucket\n(Topology)")]:::storage
+    end
+
+    %% --- Data Flows ---
+    
+    %% 1. Messaging (Onion Routing)
+    Bob --"Encrypt <br/> (Topology + Alice Key)"--> Bob
+    Bob --"Onion Packet"--> Mix1
+    Mix1 -."Verify JWT".-> Auth
+    Alice --"Poll Messages <br/> (Auth: JWT)"--> Provider
+    Alice --"Decrypt <br/> (PrivKey)"--> Alice
+
+    %% 2. Authentication (Nonce Handshake)
+    Bob --"Login (Sign Nonce)"--> Auth
+    Auth <--"Verify Sig / Issue JWT"--> DB
+
+    %% 3. Discovery (Polling)
+    Bob -.-> S3
+    Alice -.-> S3
+    Mix1 & Mix2 & Mix3 -.-> S3
+    Provider -.-> S3
+```
+
 ### Topology (Stratified)
 
 - **Layer 1 (Entry / Gatekeeper):** 1 Node (Validates Subscriptions)
@@ -161,3 +215,10 @@ The current implementation uses a custom onion routing scheme based on NaCL box 
 3.  **No SURBs:** The system currently supports only forward routing. It does not implement Single Use Reply Blocks (SURBs) for anonymous replies.
 
 **Future Improvement:** Replace `pkg/crypto` with `github.com/nymtech/sphinx` or similar to ensure constant packet sizes and bitwise unlinkability.
+
+---
+
+## 9. References
+
+- **Loopix:** Anilla Piotrowska et al., *"The Loopix Anonymity System"*, [USENIX Security 2017](https://www.usenix.org/conference/usenixsecurity17/technical-sessions/presentation/piotrowska)
+- **Nym:** [Nym Technologies](https://nymtech.net/) - A privacy platform protecting network traffic patterns.
