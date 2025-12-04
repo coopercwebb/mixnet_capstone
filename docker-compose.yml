@@ -26,8 +26,24 @@ services:
     image: amazon/dynamodb-local
     ports:
       - "8000:8000"
-    # Use in-memory to avoid SQLite permission issues on mounted volumes
-    command: "-jar DynamoDBLocal.jar -inMemory -sharedDb"
+    # Persist data to a volume
+    command: "-jar DynamoDBLocal.jar -dbPath /home/dynamodblocal/data -sharedDb"
+    volumes:
+      - dynamodb_data:/home/dynamodblocal/data
+    user: root # Avoid permission issues with Docker volumes
+
+  # 2b. DynamoDB Admin (GUI)
+  dynamodb-admin:
+    image: aaronshaf/dynamodb-admin
+    ports:
+      - "8001:8001"
+    environment:
+      DYNAMO_ENDPOINT: "http://dynamodb:8000"
+      AWS_REGION: "us-east-1"
+      AWS_ACCESS_KEY_ID: "local"
+      AWS_SECRET_ACCESS_KEY: "local"
+    depends_on:
+      - dynamodb
 
   # 3. Auth Service
   auth:
@@ -106,3 +122,4 @@ services:
 
 volumes:
   minio_data:
+  dynamodb_data:
