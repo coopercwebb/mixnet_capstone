@@ -10,9 +10,38 @@ A simplified, high-latency anonymous messaging system (Mixnet) in Go.
   - `provider` - Mailbox provider
 - `pkg/` - Shared libraries
 
+## Technical Artifacts
+
+This repository contains the following design and compliance documents:
+
+### System & Architecture
+-   **[`design.md`](design.md):** Complete system architecture diagrams, trust model, and data flow analysis.
+-   **[`doc/cost_operability.md`](doc/cost_operability.md):** Operational cost modeling, monetization guardrails ($5 sub), and incident response runbooks.
+
+### Privacy & Ethics
+-   **[`doc/privacy_impact_assessment.md`](doc/privacy_impact_assessment.md):** Data inventory and linkability risk analysis (PIA).
+-   **[`doc/privacy_clause_control.md`](doc/privacy_clause_control.md):** Mapping of privacy promises (Clauses) to technical enforcement (Controls) and verification (Tests).
+-   **[`doc/ethics_debt_ledger.md`](doc/ethics_debt_ledger.md):** Tracking of ethical/technical debts (e.g., Cover Traffic) and mitigation status.
+
+### Reliability & Verification
+-   **[`doc/reliability.md`](doc/reliability.md):** Testing strategy, Chaos Engineering notes (Node Failure), and Scalability plans.
+-   **[`doc/e2e_proof.md`](doc/e2e_proof.md):** Log evidence of a successful end-to-end messsage delivery (Smoke Test).
+-   **[`socratic_log.md`](socratic_log.md):** Development log tracking architectural pivots and AI collaboration.
+
 ## Requirements 
 
-[Docker Desktop](https://docs.docker.com/compose/install/)
+- [Docker Desktop](https://docs.docker.com/compose/install/)
+- **Go 1.25+** (Required for running tests and client locally)
+
+**Install Go:**
+- **macOS (Homebrew):**
+  ```bash
+  brew install go
+  ```
+- **Linux (Debian/Ubuntu):**
+  ```bash
+  sudo apt-get update && sudo apt-get install -y golang-go
+  ```
 
 
 ## Running Locally (Docker Compose)
@@ -62,3 +91,24 @@ docker exec -it $(docker-compose ps -q client2) ./client
 
 **3. Receive Message:**
 Check Client 1's terminal. It polls automatically and will display the message once it traverses the mixnet.
+
+## Testing (Red/Green Bar)
+
+Ensure all of the setup above is complete before attempting integration testing (ex. network topology setup).
+
+To run the full suite of unit and integration tests (including Security Guardrails):
+
+1. **Ensure Environment is UP:** (Integration tests hit the running containers)
+   ```bash
+   docker compose up -d --build
+   ```
+2. **Run Tests:**
+   ```bash
+   go test -v ./...
+   ```
+   *Expected Result:* 
+   - `pkg/crypto`: PASS (Unit tests)
+   - `test/integration`: PASS/FAIL (Guardrails)
+     - `TestUnauthorizedTraffic`: PASS (Green - Guardrail Active)
+     - `TestRateLimit`: FAIL (Red Bar - Debt Identified)
+     - `TestCoverTraffic`: FAIL (Red Bar - Debt Identified)

@@ -66,6 +66,26 @@
 **Prompt J (Friends List):** I requested persistence for the contact list.
 **Outcome:** Implemented JSON-based storage for contacts (`client_identity_friends.json`) and added `listfriends` / `delfriend` commands to the CLI.
 
+## Sprint: Documentation & Verification (Dec 4)
+
+**Context:** Preparing the project for Final Submission by generating required artifacts (Red Bar tests, PIA, Runbooks).
+
+**Prompt K (Architecture Diagram):** I requested, "Client1 (Bob) -> Mixnode1->...->Provider<-(Poll Client 2)... also show the dynamodb update".
+**Response:** AI generated a detailed Mermaid JS diagram illustrating the "Happy Path" (Green) and the polling loops.
+**Outcome:** A professional architecture diagram in `design.md` visualizing the full flow.
+
+**Prompt L (Cost & Operability):** I asked to research real-world costs.
+**Response:** AI researched AWS Egress pricing ($0.09/GB) and sized the subscription ($5/mo) to cover it with high margin.
+**Outcome:** `doc/cost_operability.md` detailing the revenue model and incident response playbooks.
+
+**Prompt M (Red-Bar Testing):** I challenged, "Can these red bar tests actually be implemented... Rate Limiting... Cover Traffic".
+**Response:** AI implemented `test/integration/guardrails_test.go` which hits the running Docker environment.
+**Outcome:**
+1.  **Verified Green:** Auth Guardrails (Unauthorized traffic 401).
+2.  **Verified Red:** Rate Limiting (Sent 20 reqs/sec, expected 429, got 200 -> Fail).
+3.  **Verified Red:** Cover Traffic (Idle network had 0 msgs -> Fail).
+These failures serve as the concrete evidence for the Ethics Debt Ledger.
+
 **Attributions:**
 - **AI:** Crypto implementation (NaCl wrappers), Topology JSON schema, Docker Compose structure, Polling logic, Gin Provider implementation, Challenge-Response Logic, Persistence implementation.
 - **Me:** Architecture constraints (1 node per layer), Docker Compose cleanup preference, Auth-Assigned Provider architecture design, Subscription vs. Auth logic separation, Single Source of Truth design, Identifying Token Reuse vulnerability.
