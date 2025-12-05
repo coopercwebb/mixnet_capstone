@@ -2,6 +2,20 @@
 
 A simplified, high-latency anonymous messaging system (Mixnet) in Go.
 
+## How it Works
+Mini-Mix decouples **sender identity** (who sent it) from **message metadata** (when/where it was sent) to protect against network analysis.
+
+1.  **Preparation:** Alice wants to send an anonymous message to Bob. She polls the **Directory Authority** (S3) to get the current network topology (list of active Mix Nodes and their keys).
+2.  **Onion Encryption:** Alice's client selects a random path through the network (e.g., Node A -> Node B -> Node C). She wraps the message in multiple layers of encryption (like an onion). Layer 1 is for Node A, Layer 2 for Node B, etc.
+3.  **Mixing:** She sends the packet to Node A.
+    -   Node A peels off its layer, waits a random amount of time (Poisson delay), and forwards it to Node B.
+    -   Node B peels its layer, mixes, and forwards to Node C.
+    -   This **Mixing** and **Delaying** makes it mathematically difficult for an observer to correlate incoming packets with outgoing ones.
+4.  **Delivery:** The final Exit Node delivers the payload to a **Mailbox Provider**.
+5.  **Retrieval:** Bob periodically polls the Provider to retrieve messages encrypted for him.
+
+**Benefit:** Even if an attacker monitors the network traffic, they cannot easily trace the message back from Bob to Alice, preserving privacy in a way that standard encryption (TLS/Signal) cannot.
+
 ## Project Structure
 - `cmd/` - Application entry points
   - `mixnode` - The mix server
