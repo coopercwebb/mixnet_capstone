@@ -39,16 +39,28 @@ client1: sendmessage -> Client 2 Received
     -   **A. Buffering (Resilience):** Mix Nodes should hold packets in their pool if the next hop is down, retrying exponentially until recovery.
     -   **B. Error Propagation (Feedback):** Mix Node 1 should detect the failure and return an error to the Client, prompting the Client to re-generate an onion route using an alternative node.
 
-## 3. Observability & Telemetry
+## 3. Service Level Objectives (SLOs) & Telemetry
+
+**Target Performance:**
+-   **Latency (E2E):** p99 < **15 Seconds**.
+    -   *Logic:* 3 Hops × 3s Mix Interval + 6s buffer/network overhead.
+-   **Availability:** **99.9%** Uptime/Month (Allowing ~43m downtime).
+-   **Durability:** **99.99%** Message Retention (Provider).
+
+**Observability:**
+
 -   **Logs:** JSON-structured logs (or standard stdout) from all containers captured by Docker Compose.
+
 -   **Metrics (Simulated):**
     -   `[MIX] Flushing X packets`: Indicates throughput/batch size.
     -   `[AUTH] Token Issued`: Tracks active user sessions.
 
 ## 4. Scalability Plan
+
 -   **Horizontal Scaling:**
     -   **Mix Nodes:** Add more EC2 instances labels "Layer X". Add their keys to `topology.json`. Clients automatically load-balance.
     -   **Provider:** Use DynamoDB/S3 backing for message storage instead of in-memory map to support stateless Provider fleet.
+    
 -   **Back-Pressure:**
     -   Nodes enforce a `MAX_POOL_SIZE`. If the buffer fills (DoS attack or downstream failure), new packets are rejected (`503 Service Unavailable`) to protect the node process.
 

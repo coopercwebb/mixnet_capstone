@@ -17,10 +17,10 @@ The system consists of a static network of 3 layers of Mix Nodes, an S3-backed D
 ```mermaid
 graph TD
     %% Roles
-    classDef client fill:#d4e1f5,stroke:#333,stroke-width:2px;
-    classDef node fill:#fff,stroke:#333,stroke-width:2px;
-    classDef storage fill:#fff2cc,stroke:#d6b656,stroke-width:2px;
-    classDef auth fill:#e1d5e7,stroke:#9673a6,stroke-width:2px;
+    classDef client fill:#1d2833,stroke:#64b5f6,stroke-width:2px,color:#fff;
+    classDef node fill:#2d2d2d,stroke:#b0b0b0,stroke-width:2px,color:#fff;
+    classDef storage fill:#332b1e,stroke:#fbc02d,stroke-width:2px,color:#fff;
+    classDef auth fill:#2a1b2e,stroke:#ba68c8,stroke-width:2px,color:#fff;
 
     %% --- Actors ---
     Bob(Client 1: Bob):::client
@@ -66,11 +66,17 @@ graph TD
     Provider -.-> S3
 ```
 
-### Topology (Stratified)
+### Topology (Stratified & Scalable)
 
-- **Layer 1 (Entry / Gatekeeper):** 1 Node (Validates Subscriptions)
-- **Layer 2 (Middle):** 1 Node
-- **Layer 3 (Exit):** 1 Node
+The network structure is defined in `topology.json` but is horizontally scalable within each layer.
+
+- **Layer 1 (Entry / Gatekeeper):** 1+ Nodes (Validates Subscriptions)
+- **Layer 2 (Middle):** 1+ Nodes
+- **Layer 3 (Exit):** 1+ Nodes
+
+**Scaling Strategy:**
+Mix nodes can be provisioned dynamically. Once the active user base approaches the calculated capacity limit (approx. 8,600 users per stack), administrators provision a new "Stack" (new nodes for L1, L2, L3) and add their public keys to the S3 Topology.
+*   **Client Behavior:** Clients periodically poll S3 and update their local routing table. Route selection strategies implemented in `pkg/topology/topology.go` (`GetRandomPath`) randomly select one node from each layer, automatically load-balancing traffic across the expanded infrastructure.
 
 ### Components
 
@@ -84,7 +90,7 @@ graph TD
 - Hosts `topology.json` (IPs and Public Keys of nodes)
 
 #### Mix Nodes (The Routers)
-- Go application on EC2 (t2.micro)
+- Go application on EC2 (t3.micro)
 - **Entry Logic:** Validates JWT signature
 - **Mixing Logic:** Decrypts layer → Random Delay (Poisson) → Forwards
 
@@ -111,15 +117,12 @@ graph TD
 
 ### Cost Model (AWS)
 
-#### Idle State
-**~$20.00/month** (mostly covered by Free Tier)
-- 5x EC2 t2.micro: Free Tier (750 hours)
-- DynamoDB: Free Tier (25GB)
-- S3: Standard requests (negligible)
+> **Detailed Analysis:** See [`doc/cost_operability.md`](doc/cost_operability.md) for the complete breakdown, including "Privacy Tax" (Cover Traffic) calculations and break-even analysis.
 
-#### Surge State (10k Users)
-- EC2 Network: $0.09/GB data transfer out
-- DynamoDB: WCU Auto-scaling ($1.25 per million writes)
+#### Summary
+- **Baseline Infrastructure:** **$41.20 - $62.80 / month** (5x EC2 t3.micro + Cover Traffic Bandwidth). 
+- **Variable Cost:** **$0.34 / user / month** (factoring AWS Egress and DynamoDB).
+- **Profitability:** With a $5 subscription, the system breaks even at **<15 active users**.
 
 ### Operability
 
