@@ -86,7 +86,9 @@ This model assumes a scalable unit of 5 nodes deployed in `us-east-1`.
 -   **Manual:** `docker restart mixnode`.
 
 ### Scenario B: Provider Disk Full (Persistence)
+
 **Trigger:** Provider returns 500 Internal Server Error.
+
 **Diagnosis:**
 -   Check Disk Usage: `df -h`.
 **Mitigation:**
@@ -94,7 +96,9 @@ This model assumes a scalable unit of 5 nodes deployed in `us-east-1`.
 -   Apply retention policy (delete messages > 30 days old).
 
 ### Scenario C: Emergency Shutdown (Kill Switch)
+
 **Trigger:** Critical vulnerability found in crypto code or active deanonymization attack detected.
+
 **Action:**
 1.  Admin uploads empty/disabled `topology.json` to S3.
 2.  Clients poll S3, detect invalid/empty topology, and cease transmission.
