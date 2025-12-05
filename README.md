@@ -55,6 +55,8 @@ This repository contains the following design and compliance documents:
 
 ### Workflow
 
+> **Tip:** For a simplified **Zero-Touch Startup** (pre-loaded keys and topology), checkout the `demo` branch and follow its README. The workflow below reflects a production-like setup where manual configuration is required to understand system internals.
+
 To simulate the full network (3 Mix Nodes + Auth + Provider + Database + MinIO) locally:
 
 1. Run `docker compose up -d`.
