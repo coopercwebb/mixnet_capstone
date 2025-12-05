@@ -1,114 +1,83 @@
-# Mini-Mix
+# Mini-Mix: Anonymous Messaging Network
 
-A simplified, high-latency anonymous messaging system (Mixnet) in Go.
+A high-latency Mixnet implementation in Go, featuring onion routing, stratified topology, and crypto-economic access control.
+
+## 🚀 Quick Start (Demo Branch)
+
+This branch is configured for a **Zero-Touch** startup. Keys, topology, and S3 buckets are preloaded.
+
+### 1. Requirements
+- **Docker Desktop**
+- **Go 1.25+** (Only required for running compliance tests)
+
+### 2. Launch System
+Start the entire network (Auth, Provider, Mix Nodes, S3, Database):
+```bash
+docker compose up -d --build
+```
+*Wait ~15 seconds for the S3 Setup container to initialize the topology.*
+
+### 3. Run Guardrail Tests
+Verify the system security and identify known privacy gaps (Ethics Debts) by running the integration suite against the live environment:
+```bash
+go test -v ./test/integration/...
+```
+**Expected Output:**
+- `TestUnauthorizedTraffic`: **PASS** (Green) - System rejects unauthenticated packets.
+- `TestRateLimit`: **FAIL** (Red) - Confirms "Rate Limiting" debt (missing feature).
+- `TestCoverTraffic`: **FAIL** (Red) - Confirms "Cover Traffic" debt (missing feature).
+
+---
+
+## 💬 Interactive Demo
+
+The system launches two clients (`client1` and `client2`) that are **pre-friended** locally.
+
+### Step A: Login Client 1 (alice)
+1. Open a new terminal:
+   ```bash
+   docker exec -it capstone_webb47-client1-1 ./client
+   ```
+2. Type `subscribe` to pay and login.
+   ```text
+   >>> subscribe
+   ... Payment Successful.
+   >>> Logged In Successfully!
+   ```
+3. Keep this window open to receive messages.
+
+### Step B: Login Client 2 (bob)
+1. Open a second terminal:
+   ```bash
+   docker exec -it capstone_webb47-client2-1 ./client
+   ```
+2. Type `subscribe`.
+3. Send a message to Client 1 (Alias `alice` is pre-configured):
+   ```text
+   >>> sendmessage alice Hello Mixnet!
+   ```
+
+*(If you want to test the manual friendadding flow, run `resetkeys` on both clients to wipe identity and start fresh using `pubkey` and `addfriend`.)*
+
+---
+
+## 📂 Technical Artifacts (Grading Reference)
+
+| Domain | Artifacts | Description |
+| :--- | :--- | :--- |
+| **Architecture** | [`design.md`](design.md) | System diagrams, Trust Model, Threat Analysis. |
+| **Privacy** | [`doc/privacy_impact_assessment.md`](doc/privacy_impact_assessment.md) | PIA, Data Inventory, Linkability Risks. |
+| **Compliance** | [`doc/privacy_clause_control.md`](doc/privacy_clause_control.md) | Clause → Control → Test mapping. |
+| **Operations** | [`doc/cost_operability.md`](doc/cost_operability.md) | Cost model ($5/mo), Runbooks, Monetization. |
+| **Reliability** | [`doc/reliability.md`](doc/reliability.md) | Testing Strategy, Chaos Engineering Logs. |
+| **Evidence** | [`doc/e2e_proof.md`](doc/e2e_proof.md) | Full log trace of successful transmission. |
+| **Ethics** | [`doc/ethics_debt_ledger.md`](doc/ethics_debt_ledger.md) | Tracking of technological debts (e.g. Traffic Analysis). |
+| **Dev Log** | [`socratic_log.md`](socratic_log.md) | AI collaboration and decision log. |
+
+---
 
 ## Project Structure
-- `cmd/` - Application entry points
-  - `mixnode` - The mix server
-  - `client` - User client
-  - `auth` - Auth & Subscription service
-  - `provider` - Mailbox provider
-- `pkg/` - Shared libraries
-
-## Technical Artifacts
-
-This repository contains the following design and compliance documents:
-
-### System & Architecture
--   **[`design.md`](design.md):** Complete system architecture diagrams, trust model, and data flow analysis.
--   **[`doc/cost_operability.md`](doc/cost_operability.md):** Operational cost modeling, monetization guardrails ($5 sub), and incident response runbooks.
-
-### Privacy & Ethics
--   **[`doc/privacy_impact_assessment.md`](doc/privacy_impact_assessment.md):** Data inventory and linkability risk analysis (PIA).
--   **[`doc/privacy_clause_control.md`](doc/privacy_clause_control.md):** Mapping of privacy promises (Clauses) to technical enforcement (Controls) and verification (Tests).
--   **[`doc/ethics_debt_ledger.md`](doc/ethics_debt_ledger.md):** Tracking of ethical/technical debts (e.g., Cover Traffic) and mitigation status.
-
-### Reliability & Verification
--   **[`doc/reliability.md`](doc/reliability.md):** Testing strategy, Chaos Engineering notes (Node Failure), and Scalability plans.
--   **[`doc/e2e_proof.md`](doc/e2e_proof.md):** Log evidence of a successful end-to-end messsage delivery (Smoke Test).
--   **[`socratic_log.md`](socratic_log.md):** Development log tracking architectural pivots and AI collaboration.
-
-## Requirements 
-
-- [Docker Desktop](https://docs.docker.com/compose/install/)
-- **Go 1.25+** (Required for running tests and client locally)
-
-**Install Go:**
-- **macOS (Homebrew):**
-  ```bash
-  brew install go
-  ```
-- **Linux (Debian/Ubuntu):**
-  ```bash
-  sudo apt-get update && sudo apt-get install -y golang-go
-  ```
-
-
-## Running Locally (Docker Compose)
-
-**Note:** All commands (e.g., `docker compose`, etc.) must be executed from the project's **root working directory** (`capstone_webb47/`) where the `docker-compose.yml` file is located. Running commands from subdirectories will cause configuration and file not found errors.
-
-**Services:**
-- **MinIO Console:** http://localhost:9001 (User: `minioadmin`, Pass: `minioadmin`)
-- **Auth Service:** http://localhost:8082 (Internal: `auth:8080`)
-- **Provider:** http://localhost:8081
-
-### Workflow
-
-To simulate the full network (3 Mix Nodes + Auth + Provider + Database + MinIO) locally:
-
-1. Run `docker compose up -d`.
-2. **Create Bucket**: Go to the MinIO Console (http://localhost:9001), login, and create a bucket named `mini-mix-topology`.
-3. Watch the logs of `mixnode1`, `mixnode2`, `mixnode3`. They will print their generated public keys.
-4. Copy `example_topology.json` to `topology.json`.
-5. **Update Topology**:
-   - Update `nodes` with the keys from step 3.
-   - Ensure `auth_service_url` is `http://auth:8080`.
-   - Ensure `provider_url` is `http://provider:8081`.
-6. Upload `topology.json` to the `mini-mix-topology` bucket in MinIO (via browser or CLI).
-
-### Interactive Clients
-
-The compose file starts two client containers (`client1` and `client2`) that stay running. To interact with them:
-
-**1. Access Client 1:**
-```bash
-docker exec -it $(docker-compose ps -q client1) ./client
-```
-*Inside shell:*
-- Run `tutorial` to see the guide.
-- Run `subscribe` (**Required**) to pay and login.
-- Run `pubkey` (Copy this key for Client 2).
-
-**2. Access Client 2:**
-```bash
-docker exec -it $(docker-compose ps -q client2) ./client
-```
-*Inside shell:*
-- Run `subscribe` (**Required**) to pay and login.
-- Run `addfriend bob <Client1Key>`
-- Run `sendmessage bob Hello from Client 2!`
-
-**3. Receive Message:**
-Check Client 1's terminal. It polls automatically and will display the message once it traverses the mixnet.
-
-## Testing (Red/Green Bar)
-
-Ensure all of the setup above is complete before attempting integration testing (ex. network topology setup).
-
-To run the full suite of unit and integration tests (including Security Guardrails):
-
-1. **Ensure Environment is UP:** (Integration tests hit the running containers)
-   ```bash
-   docker compose up -d --build
-   ```
-2. **Run Tests:**
-   ```bash
-   go test -v ./...
-   ```
-   *Expected Result:* 
-   - `pkg/crypto`: PASS (Unit tests)
-   - `test/integration`: PASS/FAIL (Guardrails)
-     - `TestUnauthorizedTraffic`: PASS (Green - Guardrail Active)
-     - `TestRateLimit`: FAIL (Red Bar - Debt Identified)
-     - `TestCoverTraffic`: FAIL (Red Bar - Debt Identified)
+- `cmd/` - Entry points (Client, Mixnode, Auth, Provider).
+- `pkg/` - Core logic (Crypto, Topology, Auth).
+- `test/` - Integration tests.
+- `demo_data/` - Pre-generated keys and topology for this demo.

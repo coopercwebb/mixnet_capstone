@@ -1,0 +1,21 @@
+{
+    "auth_service_url": "http://auth:8080",
+    "provider_url": "http://provider:8081",
+    "nodes": [
+        {
+            "layer": 1,
+            "address": "mixnode1:8080",
+            "public_key": "iyv9BCW7FiSJnE4zo/QmKrog7CCd4q1xEUU+PmR9Fl8="
+        },
+        {
+            "layer": 2,
+            "address": "mixnode2:8080",
+            "public_key": "b6nRwYEe8avbLyeS2X61ZYsI05XyeVSOiza8s83x3nQ="
+        },
+        {
+            "layer": 3,
+            "address": "mixnode3:8080",
+            "public_key": "YlHQUbAU+e9eDJGKj2ZaK0lqwe0s02+emPxxhkUcIkI="
+        }
+    ]
+}

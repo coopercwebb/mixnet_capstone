@@ -21,6 +21,21 @@ services:
     volumes:
       - minio_data:/data # Persist data locally
 
+  # 1b. s3-setup container that initializes mocked data
+  s3-setup:
+    image: minio/mc
+    depends_on:
+      - minio
+    volumes:
+      - ./demo_data/topology.json:/topology.json
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 minioadmin minioadmin; do echo 'Waiting for MinIO...'; sleep 1; done;
+      mc mb local/mini-mix-topology;
+      mc cp /topology.json local/mini-mix-topology/topology.json;
+      echo 'Topology Uploaded!';
+      "
+
   # 2. DynamoDB Local (Auth Persistence)
   dynamodb:
     image: amazon/dynamodb-local
@@ -78,7 +93,7 @@ services:
     environment:
       <<: *common-env
     volumes:
-      - mixnode1_data:/data
+      - ./demo_data/mixnode1:/data
     depends_on:
       - minio
 
@@ -91,7 +106,7 @@ services:
     environment:
       <<: *common-env
     volumes:
-      - mixnode2_data:/data
+      - ./demo_data/mixnode2:/data
     depends_on:
       - minio
 
@@ -104,7 +119,7 @@ services:
     environment:
       <<: *common-env
     volumes:
-      - mixnode3_data:/data
+      - ./demo_data/mixnode3:/data
     depends_on:
       - minio
 
@@ -119,7 +134,7 @@ services:
     environment:
       <<: *common-env
     volumes:
-      - client1_data:/data
+      - ./demo_data/client1:/data
     depends_on:
       - minio
 
@@ -132,7 +147,7 @@ services:
     environment:
       <<: *common-env
     volumes:
-      - client2_data:/data
+      - ./demo_data/client2:/data
     depends_on:
       - minio
 
