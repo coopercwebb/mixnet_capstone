@@ -43,17 +43,17 @@ graph TD
     subgraph "Service Infrastructure"
         Auth[Auth Service]:::auth
         DB[("DynamoDB")]:::storage
-        S3[("S3 Bucket\n(Topology)")]:::storage
+        S3[("S3 Bucket<br/>(Topology)")]:::storage
     end
 
     %% --- Data Flows ---
     
     %% 1. Messaging (Onion Routing)
-    Bob --"Encrypt <br/> (Topology + Alice Key)"--> Bob
+    Bob --"Encrypt<br/>(Topology + Alice Key)"--> Bob
     Bob --"Onion Packet"--> Mix1
     Mix1 -."Verify JWT".-> Auth
-    Alice --"Poll Messages <br/> (Auth: JWT)"--> Provider
-    Alice --"Decrypt <br/> (PrivKey)"--> Alice
+    Alice --"Poll Messages<br/>(Auth: JWT)"--> Provider
+    Alice --"Decrypt<br/>(PrivKey)"--> Alice
 
     %% 2. Authentication (Nonce Handshake)
     Bob --"Login (Sign Nonce)"--> Auth
@@ -196,6 +196,12 @@ To improve scalability and security, the Auth Service can act as a Provider load
    - **Response:** Returns `token` (JWT) AND `assigned_provider_url`.
 3. **Client Config:** The client stores this assigned URL locally (e.g., in `.env` or config file) and uses it for polling `GET /messages`.
 4. **Routing:** The client constructs onion packets where the final hop instructs the Exit Node to forward to `assigned_provider_url` (Exit nodes must allow outbound traffic to any assigned provider).
+
+### Additional Privacy Enhancements (Stretch)
+-   **Dummy Cover Traffic:** Mix nodes should generate fake "dummy" packets destined for other mix nodes or random destinations. This hides the true volume of user traffic from global observers.
+-   **Loop Messages:** Clients should periodically send messages to themselves (loops). This creates baseline traffic, making it harder to detect when a user is actually sending a real message.
+-   **Sphinx Packet Format:** Replacing the current variable-length onion encryption with the Sphinx standard ensures bitwise unlinkability and constant-length packets, preventing packet size correlation attacks.
+-   **Auto-Scalable Layers:** If a Mix Node detects sustained bandwidth saturation (>80% capacity), it should signal the Directory Authority to provision a new node in the same layer ("Layer X+1"). The new node is added to `topology.json`, and clients automatically include it in route selection.
 
 ### Benefits
 - **DDoS Protection:** The list of all storage nodes is not public. Attackers only know their own assigned node.
